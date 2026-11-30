@@ -237,8 +237,37 @@ export function HomeAndCatalogPage({
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-14 text-center">
-            <p className="text-sm text-zinc-600">Nenhum produto encontrado para esta busca.</p>
+          <div className="rounded-3xl border border-white/40 bg-zinc-50/90 backdrop-blur-md p-10 sm:p-14 text-center space-y-4 max-w-xl mx-auto shadow-xl">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-500/10 text-cyan-600 border border-cyan-500/20">
+              <ShoppingBag className="h-7 w-7" />
+            </div>
+            <div>
+              <h3 className="font-display text-xl font-bold text-zinc-900">Vitrine Pronta para Receber Produtos</h3>
+              <p className="text-xs text-zinc-600 mt-1.5 leading-relaxed">
+                Este modelo coringa está zerado e preparado para comportar as fotos e vídeos do seu catálogo. Acesse o painel ou use o menu de customização visual para personalizar cores e temas.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin')}
+                className="rounded-full bg-zinc-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-zinc-700 transition shadow"
+              >
+                Painel Administrativo
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await apiRequest('/api/admin/catalog/reset', { method: 'POST', body: JSON.stringify({ mode: 'seed' }) });
+                    window.location.reload();
+                  } catch {}
+                }}
+                className="rounded-full border border-zinc-300 bg-white px-5 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 transition"
+              >
+                Carregar Produtos Modelo
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
@@ -247,6 +276,7 @@ export function HomeAndCatalogPage({
               const discountPct = hasDiscount
                 ? Math.round(((prod.original_price_cents - prod.price_cents) / prod.original_price_cents) * 100)
                 : 0;
+              const hasHoverVideo = prod.hover_video_url || (prod.video_url && (prod.video_url.endsWith('.mp4') || prod.video_url.endsWith('.webm')));
               return (
                 <article
                   key={prod.id}
@@ -265,24 +295,48 @@ export function HomeAndCatalogPage({
                           alt={prod.name}
                           loading="lazy"
                           className={`h-full w-full object-contain p-4 transition duration-700 ease-out ${
-                            prod.hover_image_url
+                            hasHoverVideo || prod.hover_image_url
                               ? 'group-hover:opacity-0 group-hover:scale-105'
                               : 'group-hover:scale-110'
                           }`}
                         />
-                        {/* Segunda imagem ao passar o mouse */}
-                        {prod.hover_image_url && (
+                        {/* Vídeo em hover (estilo top e-commerces: SSENSE, Zara, Nike) */}
+                        {hasHoverVideo ? (
+                          <video
+                            src={prod.hover_video_url || prod.video_url}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            className="absolute inset-0 h-full w-full object-cover opacity-0 transition duration-500 ease-out group-hover:opacity-100"
+                          />
+                        ) : prod.hover_image_url ? (
                           <img
                             src={prod.hover_image_url}
                             alt=""
                             loading="lazy"
                             className="absolute inset-0 h-full w-full object-contain p-4 opacity-0 scale-95 transition duration-700 ease-out group-hover:opacity-100 group-hover:scale-110"
                           />
-                        )}
+                        ) : null}
 
-                        {hasDiscount && (
-                          <span className="font-mono-tech absolute left-3 top-3 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
-                            -{discountPct}%
+                        {/* Badges de Destaque / Desconto */}
+                        <div className="absolute left-3 top-3 flex flex-col gap-1">
+                          {hasDiscount && (
+                            <span className="font-mono-tech rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
+                              -{discountPct}%
+                            </span>
+                          )}
+                          {prod.badge_text && (
+                            <span className="font-mono-tech rounded-full bg-zinc-900/85 backdrop-blur px-2.5 py-0.5 text-[10px] font-bold text-white shadow border border-white/20">
+                              {prod.badge_text}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Indicador de Vídeo */}
+                        {hasHoverVideo && (
+                          <span className="absolute bottom-2 right-2 rounded-md bg-black/60 backdrop-blur px-1.5 py-0.5 text-[9px] font-mono-tech font-bold text-white/90">
+                            ▶ VÍDEO
                           </span>
                         )}
                       </div>
@@ -290,9 +344,9 @@ export function HomeAndCatalogPage({
                       <div className="p-4 space-y-1.5">
                         <div className="flex items-center justify-between font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
                           <span>{prod.brand || prod.category_slug}</span>
-                          {prod.hover_image_url && (
+                          {(hasHoverVideo || prod.hover_image_url) && (
                             <span className="text-zinc-700 opacity-0 group-hover:opacity-100 transition">
-                              + fotos
+                              {hasHoverVideo ? 'Ver vídeo' : '+ fotos'}
                             </span>
                           )}
                         </div>
@@ -400,29 +454,68 @@ export function ProductDetailPage({ slug, onNavigate, onAddToCart }) {
       </button>
 
       <div className="grid gap-8 rounded-3xl border border-white/30 bg-zinc-100/95 backdrop-blur-md p-6 md:grid-cols-12 shadow-2xl">
-        {/* Galeria */}
+        {/* Galeria de Fotos e Vídeos */}
         <div className="space-y-3 md:col-span-6">
-          <div className="group aspect-square overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50">
-            <img
-              src={activeImg}
-              alt={product.name}
-              className="h-full w-full object-contain p-4 transition duration-500 group-hover:scale-110"
-            />
+          <div className="group aspect-square overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 relative flex items-center justify-center">
+            {activeImg && (activeImg.endsWith('.mp4') || activeImg.endsWith('.webm')) ? (
+              <video
+                src={activeImg}
+                controls
+                autoPlay
+                loop
+                muted
+                playsInline
+                className="h-full w-full object-contain p-2"
+              />
+            ) : (
+              <img
+                src={activeImg || '/media/brand/logo-icon.jpg'}
+                alt={product.name}
+                className="h-full w-full object-contain p-4 transition duration-500 group-hover:scale-110"
+              />
+            )}
+            {product.badge_text && (
+              <span className="font-mono-tech absolute left-4 top-4 rounded-full bg-zinc-900/90 backdrop-blur px-3 py-1 text-xs font-bold text-white shadow border border-white/20">
+                {product.badge_text}
+              </span>
+            )}
           </div>
-          {images.length > 1 && (
+          {(images.length > 1 || product.video_url) && (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {images.map((img) => (
+              {images.map((img) => {
+                const isVideo = img.media_type === 'video' || img.url.endsWith('.mp4') || img.url.endsWith('.webm');
+                return (
+                  <button
+                    key={img.id}
+                    type="button"
+                    onClick={() => setActiveImg(img.url)}
+                    className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-zinc-50 p-1 transition hover:scale-105 ${
+                      activeImg === img.url ? 'border-zinc-900 ring-2 ring-zinc-900/30' : 'border-zinc-200'
+                    }`}
+                  >
+                    {isVideo ? (
+                      <div className="h-full w-full flex items-center justify-center bg-zinc-900 text-white rounded font-mono-tech text-[9px] font-bold">
+                        ▶ VÍDEO
+                      </div>
+                    ) : (
+                      <img src={img.url} alt="" className="h-full w-full object-contain" />
+                    )}
+                  </button>
+                );
+              })}
+              {product.video_url && !images.some((i) => i.url === product.video_url) && (
                 <button
-                  key={img.id}
                   type="button"
-                  onClick={() => setActiveImg(img.url)}
-                  className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-zinc-50 p-1 transition hover:scale-105 ${
-                    activeImg === img.url ? 'border-zinc-900' : 'border-zinc-200'
+                  onClick={() => setActiveImg(product.video_url)}
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 bg-zinc-900 p-1 transition hover:scale-105 ${
+                    activeImg === product.video_url ? 'border-cyan-400 ring-2 ring-cyan-400/30' : 'border-zinc-700'
                   }`}
                 >
-                  <img src={img.url} alt="" className="h-full w-full object-contain" />
+                  <div className="h-full w-full flex items-center justify-center text-cyan-300 font-mono-tech text-[9px] font-bold text-center">
+                    ▶ REEL / VÍDEO
+                  </div>
                 </button>
-              ))}
+              )}
             </div>
           )}
         </div>

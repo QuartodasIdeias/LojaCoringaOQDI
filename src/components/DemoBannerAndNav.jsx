@@ -8,7 +8,8 @@ export function DemoBannerAndNav({
   onSearchChange,
   onNavigate,
   onOpenCart,
-  activeCategory = 'todos'
+  activeCategory = 'todos',
+  settings = {}
 }) {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -19,6 +20,10 @@ export function DemoBannerAndNav({
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  const logoSrc = settings.store_logo_url || '/media/brand/logo-icon.jpg';
+  const storeName = settings.store_name || 'LOJA CONCEITO';
+  const storeTagline = settings.store_tagline || 'Modelo Coringa Universal';
 
   return (
     <header
@@ -45,16 +50,16 @@ export function DemoBannerAndNav({
             className="flex items-center gap-3 text-left group"
           >
             <img
-              src="/media/brand/logo-icon.jpg"
-              alt="Loja Modelo"
+              src={logoSrc}
+              alt={storeName}
               className="h-10 w-10 rounded-xl border border-white/25 object-cover transition duration-300 group-hover:scale-105"
             />
             <div>
               <div className="font-display text-lg font-bold tracking-wide text-zinc-100 leading-none">
-                LOJA MODELO
+                {storeName}
               </div>
-              <div className="font-mono-tech text-[10px] uppercase tracking-[0.18em] text-zinc-300 mt-1">
-                Presentes & Tecnologia
+              <div className="font-mono-tech text-[10px] uppercase tracking-[0.18em] text-zinc-300 mt-1 line-clamp-1 max-w-[200px]">
+                {storeTagline}
               </div>
             </div>
           </button>
@@ -73,7 +78,7 @@ export function DemoBannerAndNav({
                   onNavigate('/');
                 }
               }}
-              placeholder="Buscar presentes, Lego, Barbie, eletrônicos..."
+              placeholder="Buscar produtos, marcas, coleções..."
               className="w-full rounded-full border border-white/15 bg-zinc-900/70 py-2 pl-10 pr-4 text-sm text-zinc-100 placeholder:text-zinc-400 transition focus:border-white/50 focus:bg-zinc-900 focus:outline-none"
             />
           </div>

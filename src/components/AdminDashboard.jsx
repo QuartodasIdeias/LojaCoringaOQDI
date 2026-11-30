@@ -179,6 +179,9 @@ export function AdminDashboard({ onNavigate }) {
       cost: '',
       stock: '10',
       image_url: '',
+      video_url: '',
+      hover_video_url: '',
+      badge_text: '',
       short_description: '',
       featured: false
     });
@@ -197,6 +200,9 @@ export function AdminDashboard({ onNavigate }) {
       cost: p.cost_cents ? reaisFromCents(p.cost_cents) : '',
       stock: String(p.stock),
       image_url: p.image_url || '',
+      video_url: p.video_url || '',
+      hover_video_url: p.hover_video_url || '',
+      badge_text: p.badge_text || '',
       short_description: p.short_description || '',
       featured: Boolean(p.featured)
     });
@@ -215,6 +221,9 @@ export function AdminDashboard({ onNavigate }) {
       cost_cents: centsFromReaisInput(prodForm.cost),
       stock: Number.parseInt(prodForm.stock, 10) || 0,
       image_url: prodForm.image_url,
+      video_url: prodForm.video_url,
+      hover_video_url: prodForm.hover_video_url,
+      badge_text: prodForm.badge_text,
       short_description: prodForm.short_description,
       featured: prodForm.featured
     };
@@ -573,13 +582,48 @@ export function AdminDashboard({ onNavigate }) {
       {tab === 'products' && overview && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={openNewProduct}
-              className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-zinc-800"
-            >
-              <Plus className="h-4 w-4" /> Adicionar Novo Produto
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openNewProduct}
+                className="inline-flex items-center gap-2 rounded-full bg-zinc-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-zinc-800"
+              >
+                <Plus className="h-4 w-4" /> Adicionar Novo Produto
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.confirm('Deseja zerar todo o catálogo para começar com a loja limpa?')) return;
+                  await apiRequest('/api/admin/catalog/reset', { method: 'POST', body: JSON.stringify({ mode: 'empty' }) });
+                  notify('Catálogo zerado com sucesso!');
+                  fetchOverview();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Zerar Catálogo
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  await apiRequest('/api/admin/catalog/reset', { method: 'POST', body: JSON.stringify({ mode: 'seed' }) });
+                  notify('Produtos demonstrativos restaurados!');
+                  fetchOverview();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition"
+              >
+                Restaurar Demonstração
+              </button>
+
+              <a
+                href="/api/admin/export/catalog.json"
+                download="catalog-export.json"
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition"
+              >
+                <Download className="h-3.5 w-3.5" /> Exportar JSON
+              </a>
+            </div>
 
             <form onSubmit={handleAddCategory} className="flex gap-2">
               <input
@@ -599,7 +643,7 @@ export function AdminDashboard({ onNavigate }) {
             <form onSubmit={handleSaveProduct} className="rounded-2xl border border-zinc-300 bg-white p-5 space-y-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-extrabold">
-                  {editingProdId ? 'Editar Produto' : 'Cadastrar Novo Produto'}
+                  {editingProdId ? 'Editar Produto' : 'Cadastrar Novo Produto (Fotos e Vídeos)'}
                 </h3>
                 <button type="button" onClick={() => setShowProdForm(false)} className="text-xs text-zinc-500 hover:text-zinc-900">
                   Cancelar
@@ -622,7 +666,7 @@ export function AdminDashboard({ onNavigate }) {
                 <input
                   value={prodForm.brand}
                   onChange={(e) => setProdForm({ ...prodForm, brand: e.target.value })}
-                  placeholder="Marca (ex: Lego, Multilaser)"
+                  placeholder="Marca (ex: Nike, Apple, Marca Própria)"
                   className="rounded-xl border border-zinc-300 px-3 py-2 text-xs"
                 />
                 <select
@@ -661,9 +705,27 @@ export function AdminDashboard({ onNavigate }) {
                   className="rounded-xl border border-zinc-300 px-3 py-2 text-xs"
                 />
                 <input
+                  value={prodForm.badge_text}
+                  onChange={(e) => setProdForm({ ...prodForm, badge_text: e.target.value })}
+                  placeholder="Badge (ex: Lançamento, Destaque)"
+                  className="rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+                />
+                <input
                   value={prodForm.image_url}
                   onChange={(e) => setProdForm({ ...prodForm, image_url: e.target.value })}
-                  placeholder="URL da foto principal (https://... ou /media/...)"
+                  placeholder="URL da foto principal (/media/... ou https://...)"
+                  className="sm:col-span-2 rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+                />
+                <input
+                  value={prodForm.hover_video_url}
+                  onChange={(e) => setProdForm({ ...prodForm, hover_video_url: e.target.value })}
+                  placeholder="Vídeo curto hover MP4 (para o card na vitrine)"
+                  className="sm:col-span-2 rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+                />
+                <input
+                  value={prodForm.video_url}
+                  onChange={(e) => setProdForm({ ...prodForm, video_url: e.target.value })}
+                  placeholder="Vídeo / Reel do produto (MP4 / WebM / Link)"
                   className="sm:col-span-2 rounded-xl border border-zinc-300 px-3 py-2 text-xs"
                 />
                 <label className="flex items-center gap-2 text-xs font-semibold px-2">

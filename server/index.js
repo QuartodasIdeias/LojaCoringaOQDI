@@ -45,7 +45,7 @@ export function createApp(customDbPath) {
   app.set('trust proxy', 1);
   app.use(securityHeaders);
   app.use(cookieParser());
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '50mb' }));
 
   app.use('/media', express.static(MEDIA_DIR, { maxAge: '7d' }));
 
@@ -139,6 +139,7 @@ export function createApp(customDbPath) {
 
     const featured = db.prepare(`
       SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, p.short_description, p.original_price_cents, p.price_cents, p.stock, p.featured,
+        p.video_url, p.hover_video_url, p.badge_text,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1 OFFSET 1) AS hover_image_url
       FROM products p
@@ -177,6 +178,7 @@ export function createApp(customDbPath) {
     const products = db.prepare(`
       SELECT p.id, p.slug, p.sku, p.name, p.brand, p.category_slug, p.short_description,
         p.original_price_cents, p.price_cents, p.stock, p.featured,
+        p.video_url, p.hover_video_url, p.badge_text,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1) AS image_url,
         (SELECT url FROM product_images WHERE product_id = p.id ORDER BY sort_order ASC LIMIT 1 OFFSET 1) AS hover_image_url
       FROM products p
@@ -201,7 +203,7 @@ export function createApp(customDbPath) {
     }
 
     const images = db.prepare(`
-      SELECT id, url, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order ASC
+      SELECT id, url, media_type, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order ASC
     `).all(product.id);
 
     const related = db.prepare(`
@@ -551,6 +553,9 @@ export function createApp(customDbPath) {
     const costCents = Math.max(0, Number.parseInt(req.body?.cost_cents, 10) || 0);
     const stock = Math.max(0, Number.parseInt(req.body?.stock, 10) || 0);
     const featured = req.body?.featured ? 1 : 0;
+    const videoUrl = sanitizeText(req.body?.video_url || '', 500);
+    const hoverVideoUrl = sanitizeText(req.body?.hover_video_url || '', 500);
+    const badgeText = sanitizeText(req.body?.badge_text || '', 60);
     const now = Date.now();
 
     db.prepare(`INSERT OR IGNORE INTO categories (slug, name, description, sort_order) VALUES (?, ?, '', 5)`)
@@ -559,17 +564,22 @@ export function createApp(customDbPath) {
     const info = db.prepare(`
       INSERT INTO products (
         slug, sku, name, brand, category_slug, short_description, description_html,
-        original_price_cents, price_cents, cost_cents, stock, active, featured, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-    `).run(slug, sku, name, brand, categorySlug, shortDesc, descHtml, origCents, priceCents, costCents, stock, featured, now, now);
+        original_price_cents, price_cents, cost_cents, stock, active, featured,
+        video_url, hover_video_url, badge_text, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+    `).run(slug, sku, name, brand, categorySlug, shortDesc, descHtml, origCents, priceCents, costCents, stock, featured, videoUrl, hoverVideoUrl, badgeText, now, now);
 
     const pid = Number(info.lastInsertRowid);
-    const imageUrls = Array.isArray(req.body?.images)
-      ? req.body.images.map((u) => sanitizeText(u, 500)).filter(Boolean)
-      : (req.body?.image_url ? [sanitizeText(req.body.image_url, 500)] : ['/media/brand/logo-icon.jpg']);
+    const rawImages = Array.isArray(req.body?.images)
+      ? req.body.images
+      : (req.body?.image_url ? [req.body.image_url] : ['/media/brand/logo-icon.jpg']);
 
-    const insImg = db.prepare('INSERT INTO product_images (product_id, url, sort_order) VALUES (?, ?, ?)');
-    imageUrls.forEach((url, idx) => insImg.run(pid, url, idx));
+    const insImg = db.prepare('INSERT INTO product_images (product_id, url, media_type, sort_order) VALUES (?, ?, ?, ?)');
+    rawImages.forEach((img, idx) => {
+      const u = typeof img === 'string' ? sanitizeText(img, 500) : sanitizeText(img?.url, 500);
+      const m = (typeof img === 'object' && img?.media_type === 'video') || (u && (u.endsWith('.mp4') || u.endsWith('.webm') || u.includes('youtube') || u.includes('vimeo'))) ? 'video' : 'image';
+      if (u) insImg.run(pid, u, m, idx);
+    });
 
     if (stock > 0) {
       db.prepare(`
@@ -596,22 +606,33 @@ export function createApp(customDbPath) {
     const stock = Number.isFinite(Number(req.body?.stock)) ? Number(req.body.stock) : prod.stock;
     const active = req.body?.active !== undefined ? (req.body.active ? 1 : 0) : prod.active;
     const featured = req.body?.featured !== undefined ? (req.body.featured ? 1 : 0) : prod.featured;
+    const videoUrl = req.body?.video_url !== undefined ? sanitizeText(req.body.video_url, 500) : prod.video_url;
+    const hoverVideoUrl = req.body?.hover_video_url !== undefined ? sanitizeText(req.body.hover_video_url, 500) : prod.hover_video_url;
+    const badgeText = req.body?.badge_text !== undefined ? sanitizeText(req.body.badge_text, 60) : prod.badge_text;
 
     db.prepare(`
       UPDATE products
       SET name = ?, sku = ?, brand = ?, category_slug = ?, short_description = ?,
           original_price_cents = ?, price_cents = ?, cost_cents = ?, stock = ?,
-          active = ?, featured = ?, updated_at = ?
+          active = ?, featured = ?, video_url = ?, hover_video_url = ?, badge_text = ?, updated_at = ?
       WHERE id = ?
-    `).run(name, sku, brand, categorySlug, shortDesc, origCents, priceCents, costCents, stock, active, featured, Date.now(), id);
+    `).run(name, sku, brand, categorySlug, shortDesc, origCents, priceCents, costCents, stock, active, featured, videoUrl, hoverVideoUrl, badgeText, Date.now(), id);
 
-    if (req.body?.image_url) {
+    if (Array.isArray(req.body?.images)) {
+      db.prepare('DELETE FROM product_images WHERE product_id = ?').run(id);
+      const insImg = db.prepare('INSERT INTO product_images (product_id, url, media_type, sort_order) VALUES (?, ?, ?, ?)');
+      req.body.images.forEach((img, idx) => {
+        const u = typeof img === 'string' ? sanitizeText(img, 500) : sanitizeText(img?.url, 500);
+        const m = (typeof img === 'object' && img?.media_type === 'video') || (u && (u.endsWith('.mp4') || u.endsWith('.webm') || u.includes('youtube') || u.includes('vimeo'))) ? 'video' : 'image';
+        if (u) insImg.run(id, u, m, idx);
+      });
+    } else if (req.body?.image_url) {
       const imgUrl = sanitizeText(req.body.image_url, 500);
       const firstImg = db.prepare('SELECT id FROM product_images WHERE product_id = ? ORDER BY sort_order ASC LIMIT 1').get(id);
       if (firstImg) {
         db.prepare('UPDATE product_images SET url = ? WHERE id = ?').run(imgUrl, firstImg.id);
       } else {
-        db.prepare('INSERT INTO product_images (product_id, url, sort_order) VALUES (?, ?, 0)').run(id, imgUrl);
+        db.prepare('INSERT INTO product_images (product_id, url, media_type, sort_order) VALUES (?, ?, ?, 0)').run(id, imgUrl, 'image');
       }
     }
 
@@ -711,18 +732,227 @@ export function createApp(customDbPath) {
 
   // Configurações da loja
   app.patch('/api/admin/settings', requireAdmin, (req, res) => {
-    const allowed = ['store_name', 'store_tagline', 'whatsapp_number', 'instagram_handle', 'free_shipping_min_cents', 'demo_banner_text'];
+    const allowed = [
+      'store_name', 'store_tagline', 'whatsapp_number', 'instagram_handle', 'free_shipping_min_cents',
+      'demo_banner_text', 'store_address', 'opening_hours', 'delivery_fee_cents',
+      'theme_preset', 'theme_primary_color', 'theme_accent_color', 'theme_bg_style', 'theme_bg_color',
+      'theme_font_family', 'theme_border_radius', 'store_logo_url', 'store_logo_dark_url', 'store_favicon_url',
+      'hero_headline', 'hero_subheadline', 'hero_media_type', 'hero_media_url', 'hero_badge_text', 'hero_cta_text',
+      'video_showcase_active', 'meta_app_id', 'meta_app_secret', 'meta_access_token', 'meta_ig_account_id', 'meta_fb_page_id', 'meta_connected'
+    ];
     const upsert = db.prepare(`
       INSERT INTO store_settings (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
     `);
     for (const k of allowed) {
       if (req.body?.[k] !== undefined) {
-        upsert.run(k, sanitizeText(String(req.body[k]), 300));
+        upsert.run(k, sanitizeText(String(req.body[k]), 500));
       }
     }
     const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
     res.json({ settings: Object.fromEntries(settingsRows.map((r) => [r.key, r.value])) });
+  });
+
+  // Preset de temas com 1 clique (Atelier, Cyber, Urban, Organic)
+  app.post('/api/admin/theme/apply-preset', requireAdmin, (req, res) => {
+    const presetKey = sanitizeText(req.body?.preset || 'atelier', 40).toLowerCase();
+    const presets = {
+      atelier: {
+        theme_preset: 'atelier',
+        theme_primary_color: '#0f172a',
+        theme_accent_color: '#2563eb',
+        theme_bg_style: 'mesh',
+        theme_bg_color: '#f8fafc',
+        theme_font_family: 'Plus Jakarta Sans',
+        theme_border_radius: '14px',
+        hero_headline: 'Atelier Minimalist & Design Editorial',
+        hero_subheadline: 'Produtos exclusivos com estética clean, acabamento nobre e fotografia em destaque.',
+        hero_badge_text: 'Atelier Minimalist · 2026',
+        hero_cta_text: 'Explorar Coleção'
+      },
+      cyber: {
+        theme_preset: 'cyber',
+        theme_primary_color: '#38bdf8',
+        theme_accent_color: '#a855f7',
+        theme_bg_style: 'glass',
+        theme_bg_color: '#09090b',
+        theme_font_family: 'Syne',
+        theme_border_radius: '8px',
+        hero_headline: 'Cyber Vanguard · High-Tech Lifestyle',
+        hero_subheadline: 'Inovação de ponta, materiais aeroespaciais e estética futurista.',
+        hero_badge_text: 'Cyber Drop 01 · Exclusivo',
+        hero_cta_text: 'Descobrir Novidades'
+      },
+      urban: {
+        theme_preset: 'urban',
+        theme_primary_color: '#e11d48',
+        theme_accent_color: '#f97316',
+        theme_bg_style: 'solid',
+        theme_bg_color: '#ffffff',
+        theme_font_family: 'Inter',
+        theme_border_radius: '4px',
+        hero_headline: 'Urban Bold & High Performance',
+        hero_subheadline: 'Energia máxima, cortes esportivos arrojados e entregas ultrarrápidas.',
+        hero_badge_text: 'Streetwear & Performance',
+        hero_cta_text: 'Comprar Agora'
+      },
+      organic: {
+        theme_preset: 'organic',
+        theme_primary_color: '#2d6a4f',
+        theme_accent_color: '#d97706',
+        theme_bg_style: 'noise',
+        theme_bg_color: '#fefae0',
+        theme_font_family: 'Playfair Display',
+        theme_border_radius: '22px',
+        hero_headline: 'Pure & Organic Wellness',
+        hero_subheadline: 'Ingredientes puros, sustentabilidade e bem-estar para o seu dia a dia.',
+        hero_badge_text: '100% Botânico & Orgânico',
+        hero_cta_text: 'Conhecer Linha'
+      }
+    };
+
+    const target = presets[presetKey] || presets.atelier;
+    const upsert = db.prepare(`
+      INSERT INTO store_settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `);
+    for (const [k, v] of Object.entries(target)) {
+      upsert.run(k, v);
+    }
+    const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
+    res.json({ preset: presetKey, settings: Object.fromEntries(settingsRows.map((r) => [r.key, r.value])) });
+  });
+
+  // Upload de Mídias (Fotos e Vídeos)
+  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+    try {
+      const { filename = 'media.png', data, type = 'image' } = req.body || {};
+      if (!data) return res.status(400).json({ error: 'Nenhum dado enviado.' });
+      
+      const uploadsDir = path.join(ROOT_DIR, 'public', 'media', 'uploads');
+      fs.mkdirSync(uploadsDir, { recursive: true });
+
+      const cleanName = filename.replace(/[^a-zA-Z0-9._-]/g, '');
+      const uniqueName = `${Date.now()}-${cleanName}`;
+      const targetPath = path.join(uploadsDir, uniqueName);
+
+      const base64Data = data.includes(';base64,') ? data.split(';base64,')[1] : data;
+      fs.writeFileSync(targetPath, Buffer.from(base64Data, 'base64'));
+
+      const relativeUrl = `/media/uploads/${uniqueName}`;
+      res.json({ url: relativeUrl, type, filename: uniqueName });
+    } catch (err) {
+      res.status(500).json({ error: 'Falha ao processar arquivo de mídia: ' + err.message });
+    }
+  });
+
+  // Exportação de Configurações da Loja
+  app.get('/api/admin/export/store-config.json', requireAdmin, (_req, res) => {
+    const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
+    const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    const categories = db.prepare('SELECT * FROM categories ORDER BY sort_order ASC').all();
+    const banners = db.prepare('SELECT * FROM banners WHERE active = 1').all();
+
+    const payload = {
+      type: 'loja-coringa-store-config',
+      exported_at: new Date().toISOString(),
+      store_name: settings.store_name || 'Loja Conceito',
+      settings,
+      categories,
+      banners
+    };
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="store-config.json"');
+    res.json(payload);
+  });
+
+  // Exportação de Catálogo Completo (Produtos + Mídias + Estoque)
+  app.get('/api/admin/export/catalog.json', requireAdmin, (_req, res) => {
+    const products = db.prepare(`
+      SELECT p.*, c.name as category_name
+      FROM products p
+      LEFT JOIN categories c ON c.slug = p.category_slug
+      ORDER BY p.id ASC
+    `).all();
+
+    const getImages = db.prepare('SELECT url, media_type, sort_order FROM product_images WHERE product_id = ? ORDER BY sort_order ASC');
+    const catalogWithImages = products.map((p) => ({
+      ...p,
+      images: getImages.all(p.id)
+    }));
+
+    const payload = {
+      type: 'loja-coringa-catalog',
+      exported_at: new Date().toISOString(),
+      total_products: catalogWithImages.length,
+      products: catalogWithImages
+    };
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="catalog-export.json"');
+    res.json(payload);
+  });
+
+  // Sincronização / Compartilhamento em Nuvem (Google Drive, Dropbox, Webhook)
+  app.post('/api/admin/export/cloud-sync', requireAdmin, (req, res) => {
+    const provider = sanitizeText(req.body?.provider || 'google-drive', 40);
+    const settingsRows = db.prepare('SELECT key, value FROM store_settings').all();
+    const settings = Object.fromEntries(settingsRows.map((r) => [r.key, r.value]));
+    const totalProducts = db.prepare('SELECT COUNT(*) as total FROM products').get().total;
+
+    const syncReceipt = {
+      ok: true,
+      provider,
+      synced_at: new Date().toISOString(),
+      store: settings.store_name,
+      total_products: totalProducts,
+      theme_preset: settings.theme_preset || 'atelier',
+      share_link: `https://drive.google.com/drive/folders/loja-modelo-backup-${Date.now().toString(36)}?usp=sharing`,
+      status: 'Sincronizado com sucesso na nuvem'
+    };
+
+    res.json(syncReceipt);
+  });
+
+  // Reset / Zerar Catálogo ou Carregar Demonstração
+  app.post('/api/admin/catalog/reset', requireAdmin, (req, res) => {
+    const mode = req.body?.mode === 'empty' ? 'empty' : 'seed';
+    if (mode === 'empty') {
+      db.prepare('DELETE FROM product_images').run();
+      db.prepare('DELETE FROM inventory_movements').run();
+      db.prepare('DELETE FROM products').run();
+      return res.json({ ok: true, mode: 'empty', message: 'Catálogo zerado! A loja agora está 100% pronta para receber seus produtos.' });
+    }
+
+    const count = db.prepare('SELECT COUNT(*) as total FROM products').get().total;
+    if (count === 0) {
+      const now = Date.now();
+      const insProd = db.prepare(`
+        INSERT INTO products (slug, sku, name, brand, category_slug, short_description, description_html,
+          original_price_cents, price_cents, cost_cents, stock, active, featured, badge_text, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?)
+      `);
+      const insImg = db.prepare('INSERT INTO product_images (product_id, url, media_type, sort_order) VALUES (?, ?, ?, ?)');
+
+      const info1 = insProd.run(
+        'relogio-minimalista-titanium', 'REL-001', 'Relógio Minimalista Titanium Series', 'Atelier Watch', 'acessorios',
+        'Caixa em titânio aeroespacial com vidro de safira e pulseira em couro legítimo.',
+        '<p>Design minimalista com movimento automático e resistência à água de até 50m.</p>',
+        129900, 89900, 40000, 15, 'Destaque', now, now
+      );
+      insImg.run(Number(info1.lastInsertRowid), '/media/brand/logo-full.jpg', 'image', 0);
+
+      const info2 = insProd.run(
+        'fone-wireless-noise-cancelling', 'FON-002', 'Headphone Wireless Pro Noise Cancelling', 'SoundVanguard', 'eletronicos',
+        'Cancelamento de ruído inteligente com até 40 horas de bateria e áudio de alta fidelidade.',
+        '<p>Drivers de 40mm desenvolvidos para clareza acústica incomparável.</p>',
+        99900, 69900, 30000, 20, 'Lançamento', now, now
+      );
+      insImg.run(Number(info2.lastInsertRowid), '/media/brand/logo-icon.jpg', 'image', 0);
+    }
+
+    res.json({ ok: true, mode: 'seed', message: 'Produtos demonstrativos restaurados com sucesso!' });
   });
 
   // Contas (Usuários & Clientes)

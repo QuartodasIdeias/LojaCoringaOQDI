@@ -9,11 +9,13 @@ import {
 import { CartAndCheckoutDrawer } from './components/CartAndCheckoutDrawer.jsx';
 import { UnifiedChatWidget } from './components/UnifiedChatWidget.jsx';
 import { AdminDashboard } from './components/AdminDashboard.jsx';
+import { LiveThemeCustomizer } from './components/LiveThemeCustomizer.jsx';
 import { apiRequest, whatsappDemoUrl } from './lib/api.js';
 
 export function App() {
   const [route, setRoute] = useState(window.location.pathname || '/');
   const [crossToken] = useState(() => new URLSearchParams(window.location.search).get('c') || '');
+  const [settings, setSettings] = useState({});
   const [categories, setCategories] = useState([]);
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [products, setProducts] = useState([]);
@@ -40,9 +42,22 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  function reloadCatalog() {
+    apiRequest('/api/public/bootstrap').then((res) => {
+      setSettings(res.settings || {});
+      setCategories(res.categories || []);
+      setFeaturedProducts(res.featured || []);
+    });
+    setLoadingProducts(true);
+    apiRequest('/api/products')
+      .then((res) => setProducts(res.products || []))
+      .finally(() => setLoadingProducts(false));
+  }
+
   useEffect(() => {
     apiRequest('/api/public/bootstrap')
       .then((res) => {
+        setSettings(res.settings || {});
         setCategories(res.categories || []);
         setFeaturedProducts(res.featured || []);
       })
@@ -131,9 +146,18 @@ export function App() {
     );
   }
 
+  const storeLogo = settings.store_logo_url || '/media/brand/logo-icon.jpg';
+  const storeName = settings.store_name || 'LOJA CONCEITO';
+
   return (
-    <div className="relative min-h-screen flex flex-col">
-      <InteractiveMotionBackground />
+    <div
+      className="relative min-h-screen flex flex-col transition-colors duration-500"
+      style={{
+        fontFamily: settings.theme_font_family ? `"${settings.theme_font_family}", system-ui, sans-serif` : undefined,
+        backgroundColor: settings.theme_bg_color || undefined
+      }}
+    >
+      <InteractiveMotionBackground styleType={settings.theme_bg_style || 'mesh'} />
 
       <DemoBannerAndNav
         categories={categories}
@@ -143,6 +167,7 @@ export function App() {
         onNavigate={navigate}
         onOpenCart={() => setCartOpen(true)}
         activeCategory={activeCategory}
+        settings={settings}
       />
 
       <main className="flex-1">{content}</main>
@@ -151,8 +176,8 @@ export function App() {
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="rounded-2xl border border-white/15 bg-zinc-900/80 p-4 text-xs text-zinc-200 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <span className="font-mono-tech font-bold text-amber-400 uppercase tracking-wider">Aviso de Loja Modelo: </span>
-              Esta vitrine é um ambiente demonstrativo criado por <strong>O Quarto das Ideias</strong>. Nenhuma venda é efetivada e os QR Codes gerados exibem apenas este aviso.
+              <span className="font-mono-tech font-bold text-cyan-400 uppercase tracking-wider">Aviso de Modelo Coringa: </span>
+              Ambiente demonstrativo e configurável desenvolvido por <strong>O Quarto das Ideias</strong>. Altere cores, temas, fotos e vídeos livremente pelo painel!
             </div>
             <a
               href={whatsappDemoUrl()}
@@ -160,16 +185,16 @@ export function App() {
               rel="noreferrer"
               className="shrink-0 rounded-full bg-zinc-100 px-4 py-1.5 text-center font-bold text-zinc-950 hover:bg-white transition"
             >
-              Quero uma loja assim
+              Falar no WhatsApp
             </a>
           </div>
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between text-xs text-zinc-400">
             <div className="flex items-center gap-3">
-              <img src="/media/brand/logo-icon.jpg" alt="Loja Modelo" className="h-9 w-9 rounded-lg object-cover border border-white/20" />
+              <img src={storeLogo} alt={storeName} className="h-9 w-9 rounded-lg object-cover border border-white/20" />
               <div>
-                <div className="font-display font-bold text-zinc-100 text-sm">LOJA MODELO · O Quarto das Ideias</div>
-                <div>Vitrine integrada ao Instagram, Facebook e Chatbot Maria</div>
+                <div className="font-display font-bold text-zinc-100 text-sm">{storeName}</div>
+                <div>{settings.store_tagline || 'Modelo Universal para E-commerce'}</div>
               </div>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -187,7 +212,7 @@ export function App() {
                 rel="noreferrer"
                 className="rounded-full border border-white/20 px-4 py-2 font-semibold text-zinc-100 hover:bg-white/10 transition"
               >
-                @lojamodelooqdi
+                @{settings.instagram_handle || 'lojamodelo'}
               </a>
             </div>
           </div>
@@ -205,6 +230,13 @@ export function App() {
       />
 
       <UnifiedChatWidget crossToken={crossToken} />
+
+      {/* Editor Visual In-Site Flutuante */}
+      <LiveThemeCustomizer
+        settings={settings}
+        onUpdateSettings={(newSettings) => setSettings((prev) => ({ ...prev, ...newSettings }))}
+        onCatalogReload={reloadCatalog}
+      />
     </div>
   );
 }

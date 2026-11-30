@@ -15,7 +15,7 @@ const SCENES = [
   }
 ];
 
-export function InteractiveMotionBackground() {
+export function InteractiveMotionBackground({ styleType = 'mesh' }) {
   const [scrollProgress, setScrollProgress] = useState(0);
   const [timeTick, setTimeTick] = useState(0);
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0 });
@@ -54,12 +54,37 @@ export function InteractiveMotionBackground() {
     };
   }, []);
 
-  // Combina avanço do scroll com o ciclo contínuo para que o fundo reaja ao rolar E continue vivo parado
   const scrollScene = Math.min(SCENES.length - 1, Math.floor(scrollProgress * SCENES.length));
   const activeIdx = scrollProgress > 0.05 ? scrollScene : timeTick;
-
   const translateY = -(scrollProgress * 65);
   const scaleBase = 1.08 + scrollProgress * 0.09;
+
+  if (styleType === 'solid') {
+    return (
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-zinc-950">
+        <div className="absolute inset-0 bg-radial-[at_50%_0%] from-zinc-900 to-zinc-950" />
+      </div>
+    );
+  }
+
+  if (styleType === 'glass') {
+    return (
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-[#09090b]">
+        <div className="absolute -top-40 -left-40 h-96 w-96 rounded-full bg-cyan-600/20 blur-[120px]" />
+        <div className="absolute top-1/3 -right-40 h-96 w-96 rounded-full bg-purple-600/20 blur-[140px]" />
+        <div className="absolute -bottom-40 left-1/3 h-96 w-96 rounded-full bg-blue-600/15 blur-[120px]" />
+      </div>
+    );
+  }
+
+  if (styleType === 'noise') {
+    return (
+      <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-[#1c1917]">
+        <div className="absolute -top-20 right-10 h-80 w-80 rounded-full bg-amber-600/10 blur-[100px]" />
+        <div className="absolute bottom-10 left-10 h-80 w-80 rounded-full bg-emerald-700/10 blur-[120px]" />
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 -z-10 overflow-hidden pointer-events-none bg-zinc-950">
@@ -69,7 +94,7 @@ export function InteractiveMotionBackground() {
           <div
             key={scene.src}
             className="absolute inset-0 transition-opacity duration-[1600ms] ease-in-out"
-            style={{ opacity: isActive ? 0.55 : 0 }}
+            style={{ opacity: isActive ? 0.45 : 0 }}
           >
             <img
               src={scene.src}
@@ -83,7 +108,6 @@ export function InteractiveMotionBackground() {
         );
       })}
 
-      {/* Camada moderna em grafite/neutro para leitura perfeita */}
       <div
         className="absolute inset-0"
         style={{

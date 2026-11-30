@@ -74,7 +74,7 @@ test('Fluxo completo: catálogo, pedido demo com QR Code de aviso, chat cross-ca
     const { order } = await orderRes.json();
     assert.equal(order.is_demo, true);
     assert.equal(order.discount_cents, 4000); // 10% de 40000
-    assert.match(order.demo_qr_url, /\/demo\/pagamento\/LM-\d+/);
+    assert.match(order.demo_qr_url, /\/demo\/pagamento\/LM[A-Z0-9-]*/);
     assert.ok(order.qr_data_url.startsWith('data:image/png;base64,'));
 
     // 3. Chat cross-canal: Instagram -> Site

@@ -13,4 +13,4 @@ ENV PORT=3090
 
 EXPOSE 3090
 
-CMD ["node", "server/index.js"]
+CMD ["node", "--experimental-sqlite", "server/index.js"]
